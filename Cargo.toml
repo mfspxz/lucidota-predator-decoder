@@ -6,3 +6,6 @@ description = "EV-targeted intervention framework and three-body dyad dynamics f
 license = "MIT"
 
 [dependencies]
+serde_json = "1"
+organelle-host = { path = "../organelles/crates/organelle-host" }
+organelle-manifest = { path = "../organelles/crates/organelle-manifest" }

@@ -39,6 +39,12 @@ dilute it. The corrected claim: in the deployment regime,
 P(victim | denounced AND seeking help AND no alternatives) is 0.85–0.95 —
 a domain-conditional rate with the targeting baked in, not a universal.
 
+**Interval robustness (2026-11-18).** Banding from the pessimistic end of
+the EV range reproduces all 8 bands (`Context::priority_conservative`),
+so the bands do not depend on midpoints. Seven of eight bands are stable
+across the whole P interval (`Context::priority_range`); only Workplace
+straddles a boundary (Low..MediumLow).
+
 **Scales (explicit modeling choices).** Harm: low = 1, moderate = 2,
 high = 3, very high = 4, catastrophic = 5. Resource availability (inverse
 of scarcity): total = 0.05, very high = 0.10, high = 0.25, medium-high =
@@ -64,6 +70,13 @@ P(no slip) = (1 - p_slip)^(N x T x audiences)
 Worked example: p_slip = 0.01, N = 2, T = 180 days, audiences = 5 →
 P(no slip) = 0.99^1800 ≈ 1.5 × 10^-8.
 
+**Clustered failures (2026-11-18).** The independent model overstates how
+fast a narrative collapses — real coordination failures cluster.
+`p_no_slip_clustered(..., rho)` interpolates the effective event count:
+rho = 0 reproduces the independent case exactly, rho = 1 is a single
+effective event. At rho = 0.5 the worked example softens from ~1.5e-8 to
+~1.2e-4.
+
 Dyad states: `{coordinated, stressed, fractured}`. A dyad fractures when
 the validator defects or slips accumulate past threshold; it stresses on
 the first slip, thin validator margin, or high coordination load.
@@ -86,8 +99,19 @@ independent standing, procedural distance, documentary backing.
 - `src/dyad.rs` — dyad states, validator ledger, defection, transitions.
 - `src/junction.rs` — fragility scoring, ranking, greedy allocation.
 - `src/observer.rs` — Lagrange observer position.
+- `src/organelle.rs` — Tier A organelle (codon `pd`, 6 ops, receipt-chained).
+- `organelles/` — static manifest, mapping decisions, execution envelope.
 - `tests/integration.rs` — end-to-end doctrine scenarios.
 - `examples/ev_table.rs` — prints the EV table (`cargo run --example ev_table`).
+
+## Organelle
+
+`predator-decoder` is a Tier A organelle (codon `pd`, mirroring ORNAMENT's
+shape — see `DIFF-ORNAMENT.md`): six ReadOnly ops (`ev_table`,
+`dyad_assess`, `junction_rank`, `greedy_allocate`, `slip_prob`,
+`observer_check`) served through `organelle-host` with a hash-chained
+receipt log. The core math stays pure std; only `organelle.rs` touches
+`serde_json` and the host crates.
 
 ## Build and test
 

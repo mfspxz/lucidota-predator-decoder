@@ -36,6 +36,8 @@
 //! inventory at build time, so the paste is the source of record; numeric
 //! claims from the paste are reproduced as tests (see `tests/`).
 
+mod organelle;
+
 pub mod coordination;
 pub mod dyad;
 pub mod ev;
@@ -44,7 +46,7 @@ pub mod observer;
 
 pub use coordination::{
     coordination_cost, coordination_events, expected_days_to_first_slip, p_at_least_one_slip,
-    p_no_slip,
+    p_no_slip, p_no_slip_clustered,
 };
 pub use dyad::{Actor, Commitment, Dyad, DyadParams, DyadState, Role, ValidatorLedger};
 pub use ev::{Context, HarmSeverity, Priority, ResourceScarcity};

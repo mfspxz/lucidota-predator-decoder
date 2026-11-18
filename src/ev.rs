@@ -156,6 +156,20 @@ impl Context {
         ]
     }
 
+    /// Stable slug for the context (inverse of `from_slug`).
+    pub fn slug(self) -> &'static str {
+        match self {
+            Context::FamilyScapegoat => "family_scapegoat",
+            Context::CapturedPeerGroup => "captured_peer_group",
+            Context::CultOrSpiritualCommunity => "cult_or_spiritual_community",
+            Context::WhisperNetwork => "whisper_network",
+            Context::OpenFriendGroup => "open_friend_group",
+            Context::WorkplacePostHr => "workplace_post_hr",
+            Context::PublicTakedown => "public_takedown",
+            Context::WitchTrial => "witch_trial",
+        }
+    }
+
     /// Human-readable name of the context.
     pub fn name(self) -> &'static str {
         match self {
@@ -233,6 +247,63 @@ impl Context {
     /// EV-weighted priority band, derived from the midpoint EV.
     pub fn priority(self) -> Priority {
         Priority::from_ev(self.ev())
+    }
+
+    /// EV-weighted priority band from the LOW end of the EV range
+    /// (fail-closed: the band holds even at the pessimistic end of the
+    /// P(victim) range). Proven by test to match `priority()` for all 8
+    /// contexts — the doctrine bands are robust to interval uncertainty,
+    /// not midpoint artifacts.
+    pub fn priority_conservative(self) -> Priority {
+        Priority::from_ev(self.ev_range().0)
+    }
+
+    /// Priority band at each end of the EV range. When both ends agree,
+    /// the band is stable across the whole P(victim) interval. Only
+    /// WorkplacePostHr straddles a boundary (Low..MediumLow) — every other
+    /// context's band is interval-stable.
+    pub fn priority_range(self) -> (Priority, Priority) {
+        let (lo, hi) = self.ev_range();
+        (Priority::from_ev(lo), Priority::from_ev(hi))
+    }
+
+    /// Parse a context from a slug ("family_scapegoat") or display name
+    /// ("Family scapegoat"). Case-insensitive; None on no match.
+    pub fn from_slug(s: &str) -> Option<Context> {
+        // Normalize: lowercase, every non-alphanumeric run becomes one '_',
+        // no leading/trailing '_'. So "Witch-trial / moral-panic" and
+        // "witch_trial__moral_panic" both become "witch_trial_moral_panic".
+        let mut norm = String::new();
+        let mut last_underscore = true;
+        for c in s.trim().to_lowercase().chars() {
+            if c.is_alphanumeric() {
+                norm.push(c);
+                last_underscore = false;
+            } else if !last_underscore {
+                norm.push('_');
+                last_underscore = true;
+            }
+        }
+        if norm.ends_with('_') {
+            norm.pop();
+        }
+        match norm.as_str() {
+            "family_scapegoat" => Some(Context::FamilyScapegoat),
+            "captured_peer_group" => Some(Context::CapturedPeerGroup),
+            "cult_or_spiritual_community" | "cult_spiritual_community" | "cult" => {
+                Some(Context::CultOrSpiritualCommunity)
+            }
+            "whisper_network" | "whisper_network_in_subcultures" => {
+                Some(Context::WhisperNetwork)
+            }
+            "open_friend_group" => Some(Context::OpenFriendGroup),
+            "workplace_post_hr" | "workplace" => Some(Context::WorkplacePostHr),
+            "public_takedown" | "public_takedown_of_powerful_figure" => {
+                Some(Context::PublicTakedown)
+            }
+            "witch_trial" | "witch_trial_moral_panic" => Some(Context::WitchTrial),
+            _ => None,
+        }
     }
 
     /// True when the decoder is built for this context: priority Highest or
@@ -325,6 +396,54 @@ mod tests {
                 Context::WitchTrial,
             ]
         );
+    }
+
+    #[test]
+    fn conservative_banding_matches_midpoint_banding() {
+        // The doctrine bands do not depend on midpoints: banding from the
+        // pessimistic end of the EV range reproduces all 8 bands.
+        for ctx in Context::all() {
+            assert_eq!(
+                ctx.priority_conservative(),
+                ctx.priority(),
+                "{}: conservative {:?} != midpoint {:?}",
+                ctx.name(),
+                ctx.priority_conservative(),
+                ctx.priority()
+            );
+        }
+    }
+
+    #[test]
+    fn priority_range_stable_except_workplace() {
+        // 7 of 8 contexts hold one band across the whole P interval.
+        // Workplace straddles Low/MediumLow — the only band sensitive to
+        // where P falls in its range.
+        for ctx in Context::all() {
+            let (lo, hi) = ctx.priority_range();
+            if ctx == Context::WorkplacePostHr {
+                assert_eq!((lo, hi), (Priority::Low, Priority::MediumLow));
+            } else {
+                assert_eq!(lo, hi, "{}: band straddles {:?}", ctx.name(), (lo, hi));
+            }
+        }
+    }
+
+    #[test]
+    fn from_slug_parses_slugs_and_display_names() {
+        assert_eq!(
+            Context::from_slug("family_scapegoat"),
+            Some(Context::FamilyScapegoat)
+        );
+        assert_eq!(
+            Context::from_slug("Family scapegoat"),
+            Some(Context::FamilyScapegoat)
+        );
+        assert_eq!(
+            Context::from_slug("witch-trial / moral-panic"),
+            Some(Context::WitchTrial)
+        );
+        assert_eq!(Context::from_slug("nope"), None);
     }
 
     #[test]

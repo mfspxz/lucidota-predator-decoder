@@ -60,6 +60,40 @@ pub fn p_at_least_one_slip(p_slip: f64, actors: u32, days: u32, audiences: u32) 
     1.0 - p_no_slip(p_slip, actors, days, audiences)
 }
 
+/// P(no slip) under clustered failures: correlation `rho` in [0, 1]
+/// reduces the effective independent event count to
+/// `n_eff = 1 + (n - 1) * (1 - rho)`. `rho = 0` reproduces `p_no_slip`
+/// exactly (independent events); `rho = 1` means perfect correlation
+/// (one effective event, P = 1 - p_slip).
+///
+/// Modeling choice: linear interpolation in effective-event space. Real
+/// coordination failures cluster (one contradiction triggers more), so the
+/// independent model overstates how fast the narrative collapses — the
+/// clustered variant bounds that error. The doctrine's independence
+/// assumption is the `rho = 0` special case, not a separate claim.
+pub fn p_no_slip_clustered(
+    p_slip: f64,
+    actors: u32,
+    days: u32,
+    audiences: u32,
+    rho: f64,
+) -> f64 {
+    assert!(
+        (0.0..1.0).contains(&p_slip),
+        "p_slip must be in [0, 1), got {p_slip}"
+    );
+    assert!(
+        (0.0..=1.0).contains(&rho),
+        "rho must be in [0, 1], got {rho}"
+    );
+    let n = coordination_events(actors, days, audiences) as f64;
+    if n == 0.0 {
+        return 1.0;
+    }
+    let n_eff = 1.0 + (n - 1.0) * (1.0 - rho);
+    (1.0 - p_slip).powf(n_eff)
+}
+
 /// Expected days until the first narrative slip, under a geometric model:
 /// each day produces `actors x audiences` coordination events, each slipping
 /// independently with probability `p_slip`.
@@ -130,6 +164,31 @@ mod tests {
         // Halving p doubles the wait; doubling audiences halves it.
         assert!((expected_days_to_first_slip(0.005, 2, 5) - 20.0).abs() < 1e-9);
         assert!((expected_days_to_first_slip(0.01, 2, 10) - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn clustered_rho_zero_reproduces_independent() {
+        let ind = p_no_slip(0.01, 2, 180, 5);
+        let clu = p_no_slip_clustered(0.01, 2, 180, 5, 0.0);
+        assert!((ind - clu).abs() < 1e-18, "rho=0 must equal independent: {ind} vs {clu}");
+    }
+
+    #[test]
+    fn clustered_rho_one_is_a_single_event() {
+        // Perfect correlation: one effective event, P = 1 - p.
+        let p = p_no_slip_clustered(0.01, 2, 180, 5, 1.0);
+        assert!((p - 0.99).abs() < 1e-12, "got {p}");
+    }
+
+    #[test]
+    fn clustered_is_monotone_in_rho_and_bounded() {
+        let ind = p_no_slip(0.01, 2, 180, 5);
+        let mid = p_no_slip_clustered(0.01, 2, 180, 5, 0.5);
+        let one = p_no_slip_clustered(0.01, 2, 180, 5, 1.0);
+        // More correlation -> higher survival, bounded by the single-event case.
+        assert!(ind < mid && mid < one, "{ind} < {mid} < {one}");
+        // At rho = 0.5 the doctrine example's collapse softens by ~4 orders.
+        assert!(mid > 1.0e-5 && mid < 1.0e-3, "got {mid}");
     }
 
     #[test]
